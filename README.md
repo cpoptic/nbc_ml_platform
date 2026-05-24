@@ -4,9 +4,8 @@
 > orchestration, observability, and (later) internal LLM serving.
 > Modeled after the MLOps/ML Infrastructure problems at NBCUniversal.
 
-For *why* the architecture looks the way it does, read
-`/Users/chrispoptic/.claude/plans/i-m-interviewing-for-an-pure-sutton.md` — the
-running PRD + architecture decision log (AD-001 through AD-012).
+For *why* the architecture looks the way it does, read [`docs/PRD.md`](docs/PRD.md) —
+the running PRD + architecture decision log (AD-001 through AD-012).
 
 ---
 
