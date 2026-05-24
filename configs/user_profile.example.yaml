@@ -1,0 +1,42 @@
+# Copy to ~/.mlplatform/config.yaml and customize.
+# This file controls which infra profile is active when --infra is omitted on `ml train`.
+# Same model as `kubectl config use-context` or `aws --profile`.
+
+active_profile: local
+
+profiles:
+  local:
+    backend: local
+    distributed:
+      num_nodes: 1
+      gpus_per_node: 0
+      backend: gloo
+    s3:
+      endpoint_url: http://localhost:9000
+      access_key: minioadmin
+      secret_key: minioadmin
+    metaflow:
+      service_url: http://localhost:8080
+      datastore_root: s3://metaflow/
+
+  # Phase 2 — uncomment when SSHBackend is implemented
+  # gpu-desktop:
+  #   backend: ssh
+  #   ssh_host: 192.168.x.x
+  #   ssh_user: yourname
+  #   distributed:
+  #     num_nodes: 1
+  #     gpus_per_node: 1
+  #     backend: nccl
+
+  # Phase 3 — uncomment when KubernetesBackend is implemented
+  # aws:
+  #   backend: kubernetes
+  #   k8s_cluster: eks-ml-cluster
+  #   k8s_namespace: ml-training
+  #   distributed:
+  #     num_nodes: 4
+  #     gpus_per_node: 8
+  #     backend: nccl
+  #   s3:
+  #     endpoint_url: https://s3.us-east-1.amazonaws.com

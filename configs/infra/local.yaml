@@ -1,0 +1,33 @@
+# Infra config — owned by the MLOps engineer.
+# Describes *how and where* to execute a job. Phase 1: local execution.
+
+backend: local
+
+distributed:
+  num_nodes: 1
+  gpus_per_node: 0            # 0 ⇒ CPU; gloo backend simulates DDP across processes
+  backend: gloo
+  strategy: ddp
+  mixed_precision: "no"
+
+runtime:
+  timeout_minutes: 30
+  max_retries: 0
+
+checkpointing:
+  enabled: true
+  save_interval_steps: 50
+  checkpoint_uri: s3://ml-checkpoints/
+  keep_last_n: 3
+  resume_from_latest: false
+
+s3:
+  endpoint_url: http://localhost:9000
+  access_key: minioadmin
+  secret_key: minioadmin
+  region: us-east-1
+
+metaflow:
+  service_url: http://localhost:8080
+  default_datastore: s3
+  datastore_root: s3://metaflow/

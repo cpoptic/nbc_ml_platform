@@ -1,0 +1,186 @@
+# Phase 1 local stack — production-shape services on a single host.
+#
+# Services:
+#   minio              S3-compatible object storage (datasets, artifacts, checkpoints)
+#   minio-init         One-shot bucket creator
+#   postgres           Backing store for Metaflow metadata
+#   metadata           Metaflow metadata service (REST API on :8080)
+#   migration          One-shot Metaflow DB schema migration
+#   prometheus         Time-series DB scraping pushgateway
+#   pushgateway        Receives metric pushes from ephemeral training jobs
+#   grafana            Dashboards (provisioned datasource + Training Overview)
+
+name: mlplatform
+
+volumes:
+  minio-data:
+  postgres-data:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  default:
+    name: mlplatform
+
+services:
+  # ──────────────────────────── Storage ────────────────────────────
+  minio:
+    image: minio/minio:RELEASE.2024-08-17T01-24-54Z
+    container_name: ml-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Web console
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio-init:
+    image: minio/mc:RELEASE.2024-08-17T11-33-50Z
+    container_name: ml-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      set -e;
+      mc alias set local http://minio:9000 minioadmin minioadmin;
+      mc mb -p local/ml-datasets;
+      mc mb -p local/ml-artifacts;
+      mc mb -p local/ml-checkpoints;
+      mc mb -p local/metaflow;
+      echo 'Buckets initialized.';
+      "
+    restart: "no"
+
+  # ──────────────────────────── Metaflow ────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: ml-postgres
+    environment:
+      POSTGRES_USER: metaflow
+      POSTGRES_PASSWORD: metaflow
+      POSTGRES_DB: metaflow
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U metaflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migration:
+    image: netflixoss/metaflow_metadata_service:v2.4.13
+    container_name: ml-metaflow-migration
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MF_METADATA_DB_HOST: postgres
+      MF_METADATA_DB_PORT: 5432
+      MF_METADATA_DB_USER: metaflow
+      MF_METADATA_DB_PSWD: metaflow
+      MF_METADATA_DB_NAME: metaflow
+    entrypoint: ["/opt/latest/bin/python3", "-m", "services.migration_service.migration_server", "upgrade"]
+    restart: "no"
+
+  metadata:
+    image: netflixoss/metaflow_metadata_service:v2.4.13
+    container_name: ml-metaflow-metadata
+    depends_on:
+      migration:
+        condition: service_completed_successfully
+    environment:
+      MF_METADATA_DB_HOST: postgres
+      MF_METADATA_DB_PORT: 5432
+      MF_METADATA_DB_USER: metaflow
+      MF_METADATA_DB_PSWD: metaflow
+      MF_METADATA_DB_NAME: metaflow
+      MF_METADATA_PORT: 8080
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ──────────────────────────── Observability ────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: ml-prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts:/etc/prometheus/alerts:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+      - "--web.enable-lifecycle"
+    ports:
+      - "9090:9090"
+    depends_on:
+      - pushgateway
+      - alertmanager
+
+  pushgateway:
+    image: prom/pushgateway:v1.9.0
+    container_name: ml-pushgateway
+    ports:
+      - "9091:9091"
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: ml-alertmanager
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+      - "--log.level=info"
+    ports:
+      - "9093:9093"
+    environment:
+      SLACK_WEBHOOK_ML_PLATFORM: "${SLACK_WEBHOOK_ML_PLATFORM:-}"
+      SLACK_WEBHOOK_INFRA: "${SLACK_WEBHOOK_INFRA:-}"
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: ml-node-exporter
+    network_mode: host
+    pid: host
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--path.rootfs=/rootfs"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: ml-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus

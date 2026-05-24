@@ -1,0 +1,121 @@
+{
+  "annotations": { "list": [] },
+  "description": "Per-job training metrics — loss curves, throughput, learning rate, checkpointing. Populated by mlplatform MetricsLogger via Pushgateway. Works Phase 1+.",
+  "editable": true,
+  "panels": [
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "options": { "content": "## Training Progress", "mode": "markdown" }, "title": "" },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 6, "x": 0, "y": 1 },
+      "title": "Latest Train Loss",
+      "fieldConfig": { "defaults": { "decimals": 4, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 5 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "mlplatform_train_loss", "legendFormat": "{{ run_id }}", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 6, "x": 6, "y": 1 },
+      "title": "Samples / Second",
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "color": { "fixedColor": "blue", "mode": "fixed" } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "mlplatform_samples_per_second", "legendFormat": "{{ run_id }}", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 6, "x": 12, "y": 1 },
+      "title": "Learning Rate",
+      "fieldConfig": { "defaults": { "decimals": 6, "unit": "short", "color": { "fixedColor": "purple", "mode": "fixed" } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" },
+      "targets": [{ "expr": "mlplatform_learning_rate", "legendFormat": "{{ run_id }}", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 6, "x": 18, "y": 1 },
+      "title": "Process Memory (MB)",
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 8000 }, { "color": "red", "value": 12000 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "mlplatform_process_memory_mb", "legendFormat": "{{ run_id }}", "refId": "A" }]
+    },
+
+    { "type": "timeseries", "gridPos": { "h": 10, "w": 24, "x": 0, "y": 5 },
+      "title": "Train Loss Over Time (all runs)",
+      "fieldConfig": {
+        "defaults": { "custom": { "lineWidth": 2 }, "color": { "mode": "palette-classic" } },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "multi", "sort": "asc" },
+        "legend": { "displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "min"] }
+      },
+      "targets": [{ "expr": "mlplatform_train_loss", "legendFormat": "{{ run_id }}", "refId": "A" }]
+    },
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 15 },
+      "options": { "content": "## Throughput & Optimizer", "mode": "markdown" }, "title": "" },
+
+    { "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "title": "Samples / Second",
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [{ "expr": "mlplatform_samples_per_second", "legendFormat": "{{ run_id }}", "refId": "A" }]
+    },
+
+    { "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "title": "Learning Rate Schedule",
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2, "lineInterpolation": "smooth" } }, "overrides": [] },
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [{ "expr": "mlplatform_learning_rate", "legendFormat": "{{ run_id }}", "refId": "A" }]
+    },
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 24 },
+      "options": { "content": "## Resource Usage", "mode": "markdown" }, "title": "" },
+
+    { "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 25 },
+      "title": "Process Memory (MB)",
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [{ "expr": "mlplatform_process_memory_mb", "legendFormat": "{{ run_id }}", "refId": "A" }]
+    },
+
+    { "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 25 },
+      "title": "GPU Utilization % (Phase 3 — DCGM)",
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100, "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        { "expr": "DCGM_FI_DEV_GPU_UTIL", "legendFormat": "{{ node }} gpu{{ gpu }}", "refId": "A" },
+        { "expr": "DCGM_FI_DEV_MEM_COPY_UTIL", "legendFormat": "{{ node }} gpu{{ gpu }} mem-bw", "refId": "B" }
+      ]
+    },
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 33 },
+      "options": { "content": "## Epoch / Step Bookmarks", "mode": "markdown" }, "title": "" },
+
+    { "type": "timeseries", "gridPos": { "h": 6, "w": 24, "x": 0, "y": 34 },
+      "title": "Epoch",
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 1, "drawStyle": "bars" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [{ "expr": "mlplatform_epoch", "legendFormat": "{{ run_id }}", "refId": "A" }]
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "tags": ["mlplatform", "training"],
+  "templating": {
+    "list": [{
+      "name": "run_id",
+      "type": "query",
+      "label": "Run ID",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "query": "label_values(mlplatform_train_loss, run_id)",
+      "includeAll": true,
+      "multi": true,
+      "allValue": ".*",
+      "current": {},
+      "refresh": 2
+    }]
+  },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "ML Job Lifecycle",
+  "uid": "mlp-job-lifecycle",
+  "version": 1
+}

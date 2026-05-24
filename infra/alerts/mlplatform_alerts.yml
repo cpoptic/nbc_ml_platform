@@ -1,0 +1,313 @@
+groups:
+
+  # ────────────────────────────────────────────────────────────────────
+  # Training alerts — based on mlplatform_* metrics pushed via Pushgateway
+  # ────────────────────────────────────────────────────────────────────
+  - name: training
+    rules:
+
+      - alert: TrainingLossDiverging
+        expr: mlplatform_train_loss > 1e4
+        for: 1m
+        labels:
+          severity: critical
+          team: ml-platform
+        annotations:
+          summary: "Training loss diverging for {{ $labels.run_id }}"
+          description: >
+            train_loss={{ $value | humanize }} exceeds 10,000 — gradient explosion
+            likely. Check learning rate and gradient clipping.
+          runbook: "https://wiki/ml-platform/runbooks/loss-diverging"
+
+      - alert: TrainingLossNotDecreasing
+        expr: >
+          (
+            mlplatform_train_loss
+            - mlplatform_train_loss offset 30m
+          ) >= 0
+        for: 30m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "train_loss not decreasing for 30m ({{ $labels.run_id }})"
+          description: >
+            Loss has not improved in 30 minutes. May indicate a plateau, bad
+            hyperparameters, or a stuck optimizer.
+
+      - alert: TrainingThroughputDrop
+        expr: >
+          mlplatform_samples_per_second
+          < (avg_over_time(mlplatform_samples_per_second[10m]) * 0.5)
+        for: 5m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "Training throughput dropped >50% ({{ $labels.run_id }})"
+          description: >
+            samples/sec={{ $value | humanize }} is less than half the 10-minute
+            average. Possible I/O bottleneck or GPU stall.
+
+      - alert: TrainingJobNoMetrics
+        expr: >
+          absent(mlplatform_train_loss)
+        for: 10m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "No training metrics received for 10m"
+          description: >
+            The Pushgateway has received no mlplatform_train_loss in 10 minutes.
+            The training job may have crashed silently.
+
+      - alert: HighProcessMemory
+        expr: mlplatform_process_memory_mb > 12000
+        for: 5m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "Training process using >12 GB RAM ({{ $labels.run_id }})"
+          description: >
+            process_memory_mb={{ $value | humanize }}. Risk of OOM kill.
+            Consider reducing batch_size or points_per_sample.
+
+  # ────────────────────────────────────────────────────────────────────
+  # Kubernetes node + pod health (Phase 3+ — kube-state-metrics required)
+  # ────────────────────────────────────────────────────────────────────
+  - name: kubernetes
+    rules:
+
+      - alert: NodeNotReady
+        expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          team: ml-platform
+        annotations:
+          summary: "Kubernetes node {{ $labels.node }} is NotReady"
+          description: >
+            Node has been in NotReady state for >5 min. Training jobs may not
+            be schedulable. Check kubectl describe node {{ $labels.node }}.
+
+      - alert: NodeHighCPU
+        expr: >
+          1 - avg by(node)(rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.90
+        for: 10m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "Node {{ $labels.node }} CPU > 90%"
+          description: >
+            CPU utilization={{ $value | humanizePercentage }}. May throttle
+            training jobs. Consider scaling the node pool.
+
+      - alert: NodeHighMemory
+        expr: >
+          (
+            1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes
+          ) > 0.90
+        for: 10m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "Node {{ $labels.node }} memory > 90%"
+          description: >
+            Available memory is less than 10% of total. Risk of OOM kills on
+            training pods.
+
+      - alert: NodeDiskAlmostFull
+        expr: >
+          (
+            1 - node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"}
+                / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"}
+          ) > 0.80
+        for: 15m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "Node {{ $labels.node }} disk > 80%"
+          description: >
+            Disk at {{ $value | humanizePercentage }}. Container image pulls and
+            checkpoint writes may fail. Prune old images or expand volume.
+
+      - alert: PodCrashLooping
+        expr: >
+          rate(kube_pod_container_status_restarts_total[15m]) * 60 > 1
+        for: 5m
+        labels:
+          severity: critical
+          team: ml-platform
+        annotations:
+          summary: "Pod {{ $labels.pod }} crash-looping"
+          description: >
+            Container {{ $labels.container }} in pod {{ $labels.pod }}
+            (namespace={{ $labels.namespace }}) restarting >1/min.
+            Check logs: kubectl logs {{ $labels.pod }} -n {{ $labels.namespace }}.
+
+      - alert: PodStuckPending
+        expr: kube_pod_status_phase{phase="Pending"} == 1
+        for: 15m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "Pod {{ $labels.pod }} stuck in Pending >15m"
+          description: >
+            May indicate insufficient resources, PVC binding failure, or
+            image pull error. Check kubectl describe pod {{ $labels.pod }}.
+
+      - alert: GPUHighMemoryPressure
+        expr: DCGM_FI_DEV_FB_USED / (DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE) > 0.90
+        for: 5m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "GPU {{ $labels.gpu }} memory > 90% on {{ $labels.node }}"
+          description: >
+            GPU framebuffer at {{ $value | humanizePercentage }}.
+            Risk of CUDA OOM. Reduce batch size or use gradient checkpointing.
+
+      - alert: GPUUtilizationLow
+        expr: DCGM_FI_DEV_GPU_UTIL < 20
+        for: 20m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "GPU {{ $labels.gpu }} utilization < 20% for 20m"
+          description: >
+            GPU is underutilized during an active training job. Likely an I/O
+            bottleneck — increase prefetch_workers or switch to in-memory dataset.
+
+  # ────────────────────────────────────────────────────────────────────
+  # Kubeflow / Argo Workflows (Phase 3+ — requires Argo metrics endpoint)
+  # ────────────────────────────────────────────────────────────────────
+  - name: kubeflow
+    rules:
+
+      - alert: PipelineRunFailed
+        expr: argo_workflows_count{status="Failed"} > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: ml-platform
+        annotations:
+          summary: "{{ $value }} Kubeflow pipeline run(s) failed"
+          description: >
+            One or more Argo Workflow / Kubeflow pipeline runs are in Failed
+            state. Check the Kubeflow UI or kubectl get workflows -A.
+
+      - alert: HighPipelineQueueDepth
+        expr: argo_workflows_count{status="Pending"} > 10
+        for: 5m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "{{ $value }} pipeline runs pending for >5m"
+          description: >
+            Queue depth is high — cluster may be under-provisioned or the
+            workflow controller may be lagging.
+
+      - alert: PipelineRunStuck
+        expr: argo_workflows_count{status="Running"} > 0
+        for: 2h
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "Pipeline run has been Running for >2h"
+          description: >
+            A workflow has been in Running state for over 2 hours without
+            completing. Check for a deadlocked step or resource starvation.
+
+      - alert: PipelineErrorRate
+        expr: >
+          rate(argo_workflows_count{status="Failed"}[30m])
+          / rate(argo_workflows_count[30m]) > 0.20
+        for: 10m
+        labels:
+          severity: critical
+          team: ml-platform
+        annotations:
+          summary: "Pipeline failure rate > 20% (30-minute window)"
+          description: >
+            More than 1 in 5 pipeline runs are failing. Systematic issue —
+            check shared resources, model code, or data availability.
+
+  # ────────────────────────────────────────────────────────────────────
+  # Platform infrastructure — MinIO, Metaflow metadata service, Pushgateway
+  # ────────────────────────────────────────────────────────────────────
+  - name: infrastructure
+    rules:
+
+      - alert: PrometheusTargetDown
+        expr: up == 0
+        for: 3m
+        labels:
+          severity: critical
+          team: ml-platform
+        annotations:
+          summary: "Prometheus target {{ $labels.job }} is down"
+          description: >
+            Scrape target {{ $labels.instance }} (job={{ $labels.job }}) has
+            been unreachable for 3 minutes. Metrics from this source are stale.
+
+      - alert: MinIODiskAlmostFull
+        expr: >
+          minio_cluster_capacity_usable_free_bytes
+          / minio_cluster_capacity_usable_total_bytes < 0.20
+        for: 15m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "MinIO free space < 20%"
+          description: >
+            MinIO object store has less than 20% usable space remaining.
+            Prune old datasets/checkpoints or expand storage.
+
+      - alert: MinIODiskCritical
+        expr: >
+          minio_cluster_capacity_usable_free_bytes
+          / minio_cluster_capacity_usable_total_bytes < 0.05
+        for: 5m
+        labels:
+          severity: critical
+          team: ml-platform
+        annotations:
+          summary: "MinIO free space < 5% — writes will fail"
+          description: >
+            MinIO is nearly full. Dataset generation and checkpoint writes will
+            fail imminently. Immediate action required.
+
+      - alert: PushgatewayDown
+        expr: up{job="pushgateway"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          team: ml-platform
+        annotations:
+          summary: "Pushgateway is unreachable"
+          description: >
+            Training jobs cannot push metrics. MetricsLogger will swallow errors
+            but loss curves in Grafana and W&B (prometheus backend) will go dark.
+
+      - alert: HighPrometheusQueryLoad
+        expr: prometheus_engine_query_duration_seconds{quantile="0.99"} > 5
+        for: 10m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "Prometheus p99 query latency > 5s"
+          description: >
+            Grafana dashboards and alert evaluations are slow. Consider
+            increasing retention storage IOPS or adding recording rules.

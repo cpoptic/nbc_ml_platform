@@ -1,0 +1,62 @@
+# Prometheus scrapes Pushgateway (ephemeral training jobs — see AD-011) and
+# host metrics from node-exporter. K8s scrape targets are stubbed and will be
+# activated in Phase 3 when kube-state-metrics / cadvisor are deployed.
+
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+  external_labels:
+    cluster: mlplatform-local
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+rule_files:
+  - "/etc/prometheus/alerts/*.yml"
+
+scrape_configs:
+  # ── Phase 1: local services ───────────────────────────────────────────────
+  - job_name: pushgateway
+    honor_labels: true        # training jobs set their own run_id / job labels
+    static_configs:
+      - targets: ["pushgateway:9091"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: node-exporter
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  - job_name: minio
+    metrics_path: /minio/v2/metrics/cluster
+    static_configs:
+      - targets: ["minio:9000"]
+
+  # ── Phase 3: Kubernetes (uncomment when kube-state-metrics is deployed) ──
+  # - job_name: kube-state-metrics
+  #   static_configs:
+  #     - targets: ["kube-state-metrics.kube-system.svc.cluster.local:8080"]
+
+  # - job_name: cadvisor
+  #   static_configs:
+  #     - targets: ["cadvisor:8080"]
+
+  # - job_name: dcgm-exporter
+  #   static_configs:
+  #     - targets: ["dcgm-exporter.gpu-system.svc.cluster.local:9400"]
+
+  # ── Phase 3: Kubeflow / Argo Workflows ───────────────────────────────────
+  # - job_name: argo-workflows
+  #   static_configs:
+  #     - targets: ["argo-server.argo.svc.cluster.local:2746"]
+  #   metrics_path: /metrics
+
+  # ── Phase 3: Metaflow metadata REST service ───────────────────────────────
+  # - job_name: metaflow
+  #   static_configs:
+  #     - targets: ["metadata:8080"]
+  #   metrics_path: /metrics

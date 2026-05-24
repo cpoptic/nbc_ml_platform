@@ -1,0 +1,179 @@
+{
+  "annotations": { "list": [] },
+  "description": "Health of platform services — MinIO, Pushgateway, Prometheus, Metaflow metadata, Postgres. Works Phase 1+.",
+  "editable": true,
+  "panels": [
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "options": { "content": "## Service Availability", "mode": "markdown" }, "title": "" },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 0, "y": 1 },
+      "title": "Pushgateway",
+      "fieldConfig": {
+        "defaults": { "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }],
+          "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }, "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "up{job=\"pushgateway\"}", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 4, "y": 1 },
+      "title": "Prometheus",
+      "fieldConfig": {
+        "defaults": { "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }],
+          "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }, "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "up{job=\"prometheus\"}", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 8, "y": 1 },
+      "title": "MinIO",
+      "fieldConfig": {
+        "defaults": { "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }],
+          "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }, "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "up{job=\"minio\"}", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 12, "y": 1 },
+      "title": "Metaflow Metadata",
+      "fieldConfig": {
+        "defaults": { "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }],
+          "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }, "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "up{job=\"metaflow\"}", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 16, "y": 1 },
+      "title": "Node Exporter",
+      "fieldConfig": {
+        "defaults": { "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }],
+          "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }, "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "up{job=\"node-exporter\"}", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 20, "y": 1 },
+      "title": "All Targets Up",
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }, "mappings": [{ "type": "value", "options": { "1": { "text": "ALL OK", "color": "green" }, "0": { "text": "DEGRADED", "color": "red" } } }] }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "min(up)", "refId": "A" }]
+    },
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "options": { "content": "## MinIO Object Storage", "mode": "markdown" }, "title": "" },
+
+    { "type": "gauge", "gridPos": { "h": 6, "w": 8, "x": 0, "y": 6 },
+      "title": "MinIO Usable Space Used %",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit", "min": 0, "max": 1,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "yellow", "value": 0.7 },
+            { "color": "red",    "value": 0.85 }
+          ]}
+        }, "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [{
+        "expr": "1 - minio_cluster_capacity_usable_free_bytes / minio_cluster_capacity_usable_total_bytes",
+        "refId": "A"
+      }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 3, "w": 8, "x": 8, "y": 6 },
+      "title": "MinIO Free Space",
+      "fieldConfig": { "defaults": { "unit": "bytes", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 5000000000 }, { "color": "green", "value": 20000000000 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "minio_cluster_capacity_usable_free_bytes", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 3, "w": 8, "x": 8, "y": 9 },
+      "title": "MinIO Objects",
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "fixedColor": "blue", "mode": "fixed" } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" },
+      "targets": [{ "expr": "minio_cluster_objects_count", "refId": "A" }]
+    },
+
+    { "type": "timeseries", "gridPos": { "h": 6, "w": 8, "x": 16, "y": 6 },
+      "title": "MinIO Disk Used Over Time",
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "targets": [{
+        "expr": "1 - minio_cluster_capacity_usable_free_bytes / minio_cluster_capacity_usable_total_bytes",
+        "legendFormat": "disk used",
+        "refId": "A"
+      }]
+    },
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 12 },
+      "options": { "content": "## Prometheus & Pushgateway", "mode": "markdown" }, "title": "" },
+
+    { "type": "timeseries", "gridPos": { "h": 7, "w": 12, "x": 0, "y": 13 },
+      "title": "Pushgateway — Unique Metric Groups",
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [{ "expr": "sum(push_time_seconds > 0)", "legendFormat": "active groups", "refId": "A" }]
+    },
+
+    { "type": "timeseries", "gridPos": { "h": 7, "w": 12, "x": 12, "y": 13 },
+      "title": "Prometheus — Active Series",
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        { "expr": "prometheus_tsdb_head_series", "legendFormat": "head series", "refId": "A" },
+        { "expr": "prometheus_tsdb_head_chunks", "legendFormat": "head chunks", "refId": "B" }
+      ]
+    },
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 20 },
+      "options": { "content": "## Host System (node-exporter)", "mode": "markdown" }, "title": "" },
+
+    { "type": "timeseries", "gridPos": { "h": 7, "w": 8, "x": 0, "y": 21 },
+      "title": "Host CPU",
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "targets": [{
+        "expr": "1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[1m]))",
+        "legendFormat": "cpu utilization",
+        "refId": "A"
+      }]
+    },
+
+    { "type": "timeseries", "gridPos": { "h": 7, "w": 8, "x": 8, "y": 21 },
+      "title": "Host Memory",
+      "fieldConfig": { "defaults": { "unit": "bytes", "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "targets": [
+        { "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes", "legendFormat": "used", "refId": "A" },
+        { "expr": "node_memory_MemAvailable_bytes", "legendFormat": "available", "refId": "B" }
+      ]
+    },
+
+    { "type": "timeseries", "gridPos": { "h": 7, "w": 8, "x": 16, "y": 21 },
+      "title": "Host Network I/O",
+      "fieldConfig": { "defaults": { "unit": "Bps", "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "targets": [
+        { "expr": "rate(node_network_receive_bytes_total{device!~\"lo|veth.*\"}[1m])", "legendFormat": "rx {{ device }}", "refId": "A" },
+        { "expr": "rate(node_network_transmit_bytes_total{device!~\"lo|veth.*\"}[1m])", "legendFormat": "tx {{ device }}", "refId": "B" }
+      ]
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["mlplatform", "infrastructure"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Platform Infrastructure",
+  "uid": "mlp-platform-infra",
+  "version": 1
+}

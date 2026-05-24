@@ -1,0 +1,36 @@
+# Experiment config — owned by the data scientist / MLE.
+# Describes *what to train*, not *how/where to execute*.
+
+name: lidar_toy_classifier
+
+dataset:
+  name: nyc_v1                # references a dataset registered via `ml dataset generate`
+  split: train
+  prefetch_workers: 2
+  cache_strategy: memory
+  shuffle: true
+
+training:
+  epochs: 3
+  batch_size: 32
+  learning_rate: 0.001
+  optimizer: adamw
+  scheduler: cosine
+  weight_decay: 0.01
+  log_interval_steps: 5
+  eval_interval_steps: 50
+
+observability:
+  wandb:
+    mode: online              # online | offline | disabled
+    project: mlplatform-lidar
+    entity: ${WANDB_ENTITY:-}  # set WANDB_ENTITY in your env, or leave empty
+  prometheus:
+    pushgateway_url: http://localhost:9091
+    push_interval_seconds: 5
+    job_name: training
+  dashboards:
+    primary_metric: train_loss
+    alert_on: []
+  log_gpu_metrics: true       # stubbed on Mac M1 (Phase 1), real on Phase 2 RTX 3090
+  metrics_interval_seconds: 5

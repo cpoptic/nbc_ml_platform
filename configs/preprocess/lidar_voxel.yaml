@@ -1,0 +1,12 @@
+# STUBBED in Phase 1.
+# Real preprocessing pipeline lands in Phase 5 (geospatial data platform).
+# This file declares the schema we plan to support so config-shape doesn't
+# churn later.
+
+preprocessing:
+  voxel_size: 0.1
+  num_points_per_sample: 2048
+  tile_size: 256
+  spatial_partitioning: quadtree   # quadtree | hilbert | none
+  coordinate_system: EPSG:4326
+  point_cloud_format: parquet

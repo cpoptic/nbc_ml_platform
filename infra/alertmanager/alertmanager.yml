@@ -1,0 +1,86 @@
+global:
+  resolve_timeout: 5m
+  # Configure real Slack webhook in .env or override at deploy time.
+  # slack_api_url: https://hooks.slack.com/services/YOUR/WEBHOOK/HERE
+
+route:
+  group_by: ["alertname", "team", "severity"]
+  group_wait: 30s        # wait for more alerts before sending first batch
+  group_interval: 5m     # how often to re-notify an ongoing group
+  repeat_interval: 4h    # repeat if still firing after 4h
+  receiver: "slack-mlplatform"
+  routes:
+    # Critical alerts go out immediately, no batching
+    - matchers:
+        - severity = "critical"
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1h
+      receiver: "slack-mlplatform-critical"
+    # Training-specific alerts route to ml-platform channel
+    - matchers:
+        - team = "ml-platform"
+      receiver: "slack-mlplatform"
+    # Infrastructure alerts route to infra channel
+    - matchers:
+        - alertname =~ "MinIO.*|Pushgateway.*|Prometheus.*"
+      receiver: "slack-infra"
+
+receivers:
+  - name: "slack-mlplatform"
+    slack_configs:
+      - api_url: "${SLACK_WEBHOOK_ML_PLATFORM}"
+        channel: "#ml-platform-alerts"
+        send_resolved: true
+        title: >-
+          [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}]
+          {{ .CommonLabels.alertname }}
+        text: >-
+          {{ range .Alerts }}
+          *Alert:* {{ .Annotations.summary }}
+          *Description:* {{ .Annotations.description }}
+          *Severity:* {{ .Labels.severity }}
+          {{ if .Annotations.runbook }}*Runbook:* {{ .Annotations.runbook }}{{ end }}
+          {{ end }}
+        color: >-
+          {{ if eq .Status "firing" }}
+            {{ if eq .CommonLabels.severity "critical" }}danger{{ else }}warning{{ end }}
+          {{ else }}good{{ end }}
+
+  - name: "slack-mlplatform-critical"
+    slack_configs:
+      - api_url: "${SLACK_WEBHOOK_ML_PLATFORM}"
+        channel: "#ml-platform-oncall"
+        send_resolved: true
+        title: "CRITICAL: {{ .CommonLabels.alertname }}"
+        text: >-
+          {{ range .Alerts }}
+          *Alert:* {{ .Annotations.summary }}
+          *Description:* {{ .Annotations.description }}
+          {{ if .Annotations.runbook }}*Runbook:* {{ .Annotations.runbook }}{{ end }}
+          {{ end }}
+        color: "danger"
+
+  - name: "slack-infra"
+    slack_configs:
+      - api_url: "${SLACK_WEBHOOK_INFRA}"
+        channel: "#ml-infra-alerts"
+        send_resolved: true
+        title: "[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}"
+        text: >-
+          {{ range .Alerts }}
+          {{ .Annotations.summary }}: {{ .Annotations.description }}
+          {{ end }}
+
+inhibit_rules:
+  # If a node is NotReady, suppress pod-level alerts from that node
+  - source_matchers:
+      - alertname = "NodeNotReady"
+    target_matchers:
+      - alertname =~ "PodCrashLooping|PodStuckPending"
+    equal: ["node"]
+  # Critical MinIO alert suppresses the warning-level one
+  - source_matchers:
+      - alertname = "MinIODiskCritical"
+    target_matchers:
+      - alertname = "MinIODiskAlmostFull"

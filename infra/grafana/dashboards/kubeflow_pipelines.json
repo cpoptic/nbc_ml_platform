@@ -1,0 +1,135 @@
+{
+  "annotations": { "list": [] },
+  "description": "Kubeflow / Argo Workflows pipeline run health — throughput, failure rate, duration distribution. Requires Argo Workflows metrics endpoint. Phase 3+.",
+  "editable": true,
+  "panels": [
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "options": { "content": "## Pipeline Run Status", "mode": "markdown" }, "title": "" },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 0, "y": 1 },
+      "title": "Running",
+      "fieldConfig": { "defaults": { "color": { "fixedColor": "blue", "mode": "fixed" }, "unit": "short" }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "argo_workflows_count{status=\"Running\"}", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 4, "y": 1 },
+      "title": "Pending",
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 5 }, { "color": "red", "value": 15 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "argo_workflows_count{status=\"Pending\"}", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 8, "y": 1 },
+      "title": "Succeeded (1h)",
+      "fieldConfig": { "defaults": { "color": { "fixedColor": "green", "mode": "fixed" }, "unit": "short" }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "increase(argo_workflows_count{status=\"Succeeded\"}[1h])", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 12, "y": 1 },
+      "title": "Failed (1h)",
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "expr": "increase(argo_workflows_count{status=\"Failed\"}[1h])", "refId": "A" }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 16, "y": 1 },
+      "title": "Error Rate (30m)",
+      "fieldConfig": { "defaults": { "unit": "percentunit", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 0.05 }, { "color": "red", "value": 0.20 }] } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{
+        "expr": "rate(argo_workflows_count{status=\"Failed\"}[30m]) / rate(argo_workflows_count[30m])",
+        "refId": "A"
+      }]
+    },
+
+    { "type": "stat", "gridPos": { "h": 4, "w": 4, "x": 20, "y": 1 },
+      "title": "Avg Run Duration",
+      "fieldConfig": { "defaults": { "unit": "s", "color": { "fixedColor": "blue", "mode": "fixed" } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" },
+      "targets": [{
+        "expr": "avg(argo_workflows_operation_duration_seconds_sum / argo_workflows_operation_duration_seconds_count)",
+        "refId": "A"
+      }]
+    },
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "options": { "content": "## Run Throughput & Failure Rate", "mode": "markdown" }, "title": "" },
+
+    { "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "title": "Pipeline Run Rate (runs/min)",
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        { "expr": "rate(argo_workflows_count{status=\"Succeeded\"}[5m]) * 60", "legendFormat": "Succeeded/min", "refId": "A" },
+        { "expr": "rate(argo_workflows_count{status=\"Failed\"}[5m]) * 60",    "legendFormat": "Failed/min",    "refId": "B" },
+        { "expr": "rate(argo_workflows_count{status=\"Error\"}[5m]) * 60",     "legendFormat": "Error/min",     "refId": "C" }
+      ]
+    },
+
+    { "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "title": "Run Duration Percentiles",
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, rate(argo_workflows_operation_duration_seconds_bucket[10m]))", "legendFormat": "p50", "refId": "A" },
+        { "expr": "histogram_quantile(0.90, rate(argo_workflows_operation_duration_seconds_bucket[10m]))", "legendFormat": "p90", "refId": "B" },
+        { "expr": "histogram_quantile(0.99, rate(argo_workflows_operation_duration_seconds_bucket[10m]))", "legendFormat": "p99", "refId": "C" }
+      ]
+    },
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 },
+      "options": { "content": "## Active Runs by Status", "mode": "markdown" }, "title": "" },
+
+    { "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 15 },
+      "title": "Concurrent Runs by Phase",
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [
+        { "expr": "argo_workflows_count{status=\"Running\"}",   "legendFormat": "Running",   "refId": "A" },
+        { "expr": "argo_workflows_count{status=\"Pending\"}",   "legendFormat": "Pending",   "refId": "B" },
+        { "expr": "argo_workflows_count{status=\"Failed\"}",    "legendFormat": "Failed",    "refId": "C" },
+        { "expr": "argo_workflows_count{status=\"Succeeded\"}", "legendFormat": "Succeeded", "refId": "D" }
+      ]
+    },
+
+    { "type": "piechart", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 15 },
+      "title": "Run Status Distribution (current)",
+      "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" } }, "overrides": [] },
+      "options": { "pieType": "donut", "legend": { "displayMode": "table", "placement": "right", "values": ["percent", "value"] } },
+      "targets": [
+        { "expr": "argo_workflows_count{status=\"Running\"}",   "legendFormat": "Running",   "refId": "A" },
+        { "expr": "argo_workflows_count{status=\"Pending\"}",   "legendFormat": "Pending",   "refId": "B" },
+        { "expr": "argo_workflows_count{status=\"Failed\"}",    "legendFormat": "Failed",    "refId": "C" },
+        { "expr": "argo_workflows_count{status=\"Succeeded\"}", "legendFormat": "Succeeded", "refId": "D" },
+        { "expr": "argo_workflows_count{status=\"Error\"}",     "legendFormat": "Error",     "refId": "E" }
+      ]
+    },
+
+    { "type": "text", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 23 },
+      "options": { "content": "## Step-Level Breakdown", "mode": "markdown" }, "title": "" },
+
+    { "type": "timeseries", "gridPos": { "h": 8, "w": 24, "x": 0, "y": 24 },
+      "title": "Step Duration by Template (p50)",
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "lineWidth": 2 } }, "overrides": [] },
+      "options": { "tooltip": { "mode": "multi" }, "legend": { "displayMode": "list", "placement": "bottom" } },
+      "targets": [{
+        "expr": "histogram_quantile(0.50, sum by(le, template_name)(rate(argo_workflows_operation_duration_seconds_bucket[10m])))",
+        "legendFormat": "{{ template_name }}",
+        "refId": "A"
+      }]
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["mlplatform", "kubeflow", "pipelines"],
+  "templating": { "list": [] },
+  "time": { "from": "now-3h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Kubeflow Pipelines",
+  "uid": "mlp-kubeflow-pipelines",
+  "version": 1
+}
